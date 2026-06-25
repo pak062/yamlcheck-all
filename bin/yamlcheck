@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../lib/yaml_scan.sh
+. "$ROOT/lib/yaml_scan.sh"
+# shellcheck source=../lib/yaml_emit.sh
+. "$ROOT/lib/yaml_emit.sh"
+
+usage() {
+  cat <<'EOF'
+usage: yamlcheck [options] [path]
+
+  -f, --format <text|json>  reporter to use (default: text)
+  -h, --help                print this help
+
+Scans every .yml and .yaml file below path (default: .).
+EOF
+}
+
+main() {
+  local target="." format="text"
+  while (($# > 0)); do
+    case "$1" in
+      -f|--format)
+        if (($# < 2)); then
+          printf 'missing value for %s\n' "$1" >&2
+          return 2
+        fi
+        format="$2"
+        shift 2
+        ;;
+      -h|--help)
+        usage
+        return 0
+        ;;
+      --)
+        shift
+        break
+        ;;
+      -*)
+        printf 'unknown option: %s\n' "$1" >&2
+        return 2
+        ;;
+      *)
+        target="$1"
+        shift
+        ;;
+    esac
+  done
+
+  if [[ ! -e $target ]]; then
+    printf 'no such path: %s\n' "$target" >&2
+    return 2
+  fi
+  case "$format" in
+    text|json) ;;
+    *)
+      printf 'unknown format: %s\n' "$format" >&2
+      return 2
+      ;;
+  esac
+
+  local file
+  while IFS= read -r file; do
+    if [[ -z $file ]]; then
+      continue
+    fi
+    YAML_FILE_COUNT=$((YAML_FILE_COUNT + 1))
+    yaml_scan_file "$file"
+  done < <(yaml_collect "$target")
+
+  if [[ $format == json ]]; then
+    yaml_emit_json
+  else
+    yaml_emit_text
+    yaml_emit_summary "$YAML_FILE_COUNT" "$YAML_ISSUE_COUNT"
+  fi
+
+  if ((YAML_ISSUE_COUNT == 0)); then
+    return 0
+  fi
+  return 1
+}
+
+status=0
+main "$@" || status=$?
+exit "$status"
