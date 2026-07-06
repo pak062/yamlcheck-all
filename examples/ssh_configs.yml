@@ -1,0 +1,18 @@
+# ssh inventory used by the smoke tests
+defaults:
+  user: deploy
+  port: 22
+  identity: ~/.ssh/id_ed25519
+
+hosts:
+  - name: bastion
+    host: 10.0.0.10
+    user: jump
+    tags:
+      - edge
+      - public
+  - name: build
+    host: 10.0.0.20
+    port: 2222
+    tags:
+      - ci
